@@ -26,9 +26,9 @@ namespace Emby.Wikidata
         private static readonly Regex Qid = new Regex(@"\AQ[1-9][0-9]{0,15}\z");
         private static DateTime nextRequestUtc;
 
-        internal static async Task<WikidataMatch> Find(ItemLookupInfo info, bool person, CancellationToken token, IHasProviderIds ids = null)
+        internal static async Task<WikidataMatch> Find(ItemLookupInfo info, bool person, CancellationToken token)
         {
-            string subject = Subjects(ids ?? info, person);
+            string subject = Subjects(info, person);
             if (subject == null)
                 return null;
 
@@ -75,7 +75,7 @@ namespace Emby.Wikidata
             }
         }
 
-        private static string Subjects(IHasProviderIds info, bool person)
+        private static string Subjects(ItemLookupInfo info, bool person)
         {
             string qid = info.GetProviderId(WikidataExternalId.ProviderKey)?.Trim();
             if (!string.IsNullOrEmpty(qid))
