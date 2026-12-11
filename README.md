@@ -21,3 +21,7 @@ Full Wikipedia biographies, aliases, and navigation between local records are ou
 ## Wikimedia Commons artwork
 
 Starting in 0.1.2, Wikidata also offers primary artwork for Person and MusicArtist items with a Wikidata ID. Enable Wikidata in the image fetcher settings of each relevant library, separate from metadata downloaders. Refresh missing images or use Edit Images to select the Wikidata candidate. The provider follows the item's P18 image statements to Wikimedia Commons, prioritizes preferred-ranked statements, and exposes the original JPEG, PNG or WebP with dimensions. Existing artwork is left to Emby's refresh policy. Image licensing and attribution are available on the referenced Commons file page.
+
+## External ID synchronization (0.1.3)
+
+Metadata refreshes also return missing native provider IDs from Wikidata, including when a QID was entered manually. For Person: IMDb, TMDB and TVDB; for MusicArtist: MusicBrainz, TheAudioDB and Discogs. Only valid, unambiguous best-rank values are imported. Existing IDs supplied in the lookup are preserved and conflicts logged. Emby's metadata merge policy still applies. Refresh missing metadata on an individual item to test.
