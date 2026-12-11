@@ -4,15 +4,44 @@ permissions:
   contents: read
 jobs:
   build:
+    if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '8.0.x'
       - run: dotnet build Emby.Wikidata.csproj -c Release
-      - uses: actions/upload-artifact@v7
+  release:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
         with:
-          name: Emby.Wikidata
-          path: bin/Release/netstandard2.0/Emby.Wikidata.dll
-          if-no-files-found: error
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '8.0.x'
+      - run: dotnet build Emby.Wikidata.csproj -c Release
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          version="$(dotnet msbuild Emby.Wikidata.csproj -getProperty:Version)"
+          test -n "$version"
+          tag="v$version"
+          dll="bin/Release/netstandard2.0/Emby.Wikidata.dll"
+          test -f "$dll"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; skipping publication."
+            exit 0
+          fi
+          gh release create "$tag" "$dll" --target "$GITHUB_SHA" --title "$tag" --generate-notes
