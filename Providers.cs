@@ -8,17 +8,21 @@ using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Providers;
+using MediaBrowser.Model.Logging;
 
 namespace Emby.Wikidata
 {
-    public sealed class PersonProvider : WikidataProvider<Person, PersonLookupInfo> { }
-    public sealed class ArtistProvider : WikidataProvider<MusicArtist, ArtistInfo> { }
+    public sealed class PersonProvider : WikidataProvider<Person, PersonLookupInfo> { public PersonProvider(ILogManager logs) : base(logs) { } }
+    public sealed class ArtistProvider : WikidataProvider<MusicArtist, ArtistInfo> { public ArtistProvider(ILogManager logs) : base(logs) { } }
 
     public abstract class WikidataProvider<TItem, TInfo> : IRemoteMetadataProvider<TItem, TInfo>,
         IHasSupportedExternalIdentifiers
         where TItem : BaseItem, IHasLookupInfo<TInfo>, new()
         where TInfo : ItemLookupInfo, new()
     {
+        private readonly ILogger logger;
+        protected WikidataProvider(ILogManager logs) { logger = logs.GetLogger("Wikidata"); }
+
         public string Name => WikidataExternalId.ProviderKey;
         public string[] GetSupportedExternalIdentifiers() => new[] { Name };
 
@@ -30,6 +34,18 @@ namespace Emby.Wikidata
 
             var item = new TItem { Name = match.Label, Overview = match.Description };
             item.SetProviderId(Name, match.Id);
+            foreach (var pair in match.ExternalIds)
+            {
+                var existing = info.GetProviderId(pair.Key);
+                if (string.IsNullOrWhiteSpace(existing))
+                    item.SetProviderId(pair.Key, pair.Value);
+                else
+                {
+                    item.SetProviderId(pair.Key, existing);
+                    if (!string.Equals(existing, pair.Value, StringComparison.OrdinalIgnoreCase))
+                        logger.Warn("Wikidata {0}: conflicting {1} ID; preserving {2}, ignoring {3}", match.Id, pair.Key, existing, pair.Value);
+                }
+            }
             if (typeof(TItem) == typeof(Person))
             {
                 item.PremiereDate = match.Birth;
