@@ -16,6 +16,7 @@ namespace Emby.Wikidata
     {
         public string Id, Label, Description;
         public DateTime? Birth, Death;
+        public Dictionary<string, string> ExternalIds = new Dictionary<string, string>();
     }
 
     internal static class WikidataLookup
@@ -25,6 +26,15 @@ namespace Emby.Wikidata
         private static readonly XNamespace Results = "http://www.w3.org/2005/sparql-results#";
         private static readonly Regex Qid = new Regex(@"\AQ[1-9][0-9]{0,15}\z");
         private static DateTime nextRequestUtc;
+        private static readonly string[][] Identifiers =
+        {
+            new[] { "Imdb", "P345", "nm[0-9]{1,12}", "person" },
+            new[] { "Tmdb", "P4985", "[0-9]{1,12}", "person" },
+            new[] { "Tvdb", "P7920", "[0-9]{1,12}", "person" },
+            new[] { "MusicBrainzArtist", "P434", "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "artist" },
+            new[] { "AudioDbArtist", "P2850", "[0-9]{1,12}", "artist" },
+            new[] { "DiscogsArtist", "P1953", "[0-9]{1,12}", "artist" }
+        };
 
         internal static async Task<WikidataMatch> Find(ItemLookupInfo info, bool person, CancellationToken token)
         {
@@ -36,7 +46,10 @@ namespace Emby.Wikidata
             if (!Regex.IsMatch(lang, @"\A[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*\z"))
                 lang = "en";
 
-            string query = $@"SELECT ?item ?label ?description ?birth ?death ?human WHERE {{
+            var identifiers = Identifiers.Where(i => i[3] == (person ? "person" : "artist")).ToArray();
+            var variables = string.Join(" ", identifiers.Select(i => "?" + i[1]));
+            var clauses = string.Join("\n", identifiers.Select(i => $"OPTIONAL {{ ?item wdt:{i[1]} ?{i[1]} }}"));
+            string query = $@"SELECT ?item ?label ?description ?birth ?death ?human {variables} WHERE {{
                 {subject}
                 BIND(EXISTS {{ ?item wdt:P31 wd:Q5 }} AS ?human)
                 OPTIONAL {{ ?item rdfs:label ?local FILTER(LANGMATCHES(LANG(?local), '{lang}')) }}
@@ -47,6 +60,7 @@ namespace Emby.Wikidata
                 BIND(COALESCE(?summary, ?fallback) AS ?description)
                 {ExactDate("P569", "birth")}
                 {ExactDate("P570", "death")}
+                {clauses}
             }}";
 
             using (var request = new HttpRequestMessage(HttpMethod.Get,
@@ -124,11 +138,19 @@ namespace Emby.Wikidata
             var label = Value(first, "label");
             if (!Qid.IsMatch(id) || label == null || (person && Value(first, "human") != "true"))
                 return null;
-            return new WikidataMatch
+            var match = new WikidataMatch
             {
                 Id = id, Label = label, Description = Value(first, "description"),
                 Birth = Date(rows, "birth"), Death = Date(rows, "death")
             };
+            foreach (var identifier in Identifiers.Where(i => i[3] == (person ? "person" : "artist")))
+            {
+                var values = rows.Select(r => Value(r, identifier[1])).Where(v => v != null)
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                if (values.Length == 1 && Regex.IsMatch(values[0], @"\A" + identifier[2] + @"\z"))
+                    match.ExternalIds[identifier[0]] = values[0];
+            }
+            return match;
         }
 
         private static string Value(XElement row, string name) =>
