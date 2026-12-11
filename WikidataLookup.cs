@@ -81,30 +81,29 @@ namespace Emby.Wikidata
             if (!string.IsNullOrEmpty(qid))
                 return Qid.IsMatch(qid) ? $"VALUES ?item {{ wd:{qid} }}" : null;
 
-            var pairs = new List<string>();
+            var patterns = new List<string>();
             if (person)
             {
-                Add(pairs, "P345", info.GetProviderId("Imdb"), @"nm[0-9]{1,12}");
-                Add(pairs, "P4985", info.GetProviderId("Tmdb"), @"[0-9]{1,12}");
-                Add(pairs, "P7920", info.GetProviderId("Tvdb"), @"[0-9]{1,12}");
+                Add(patterns, "P345", info.GetProviderId("Imdb"), @"nm[0-9]{1,12}");
+                Add(patterns, "P4985", info.GetProviderId("Tmdb"), @"[0-9]{1,12}");
+                Add(patterns, "P7920", info.GetProviderId("Tvdb"), @"[0-9]{1,12}");
             }
             else
             {
                 if (Guid.TryParseExact(info.GetProviderId("MusicBrainzArtist"), "D", out var mbid))
-                    pairs.Add($"(wdt:P434 '{mbid:D}')");
-                Add(pairs, "P2850", info.GetProviderId("AudioDbArtist"), @"[0-9]{1,12}");
+                    patterns.Add($"{{ ?item wdt:P434 '{mbid:D}' }}");
+                Add(patterns, "P2850", info.GetProviderId("AudioDbArtist"), @"[0-9]{1,12}");
             }
-            if (pairs.Count == 0)
+            if (patterns.Count == 0)
                 return null;
 
-            return "{ SELECT DISTINCT ?item WHERE { VALUES (?property ?id) { " +
-                string.Join(" ", pairs) + " } ?item ?property ?id . } LIMIT 2 }";
+            return "{ SELECT DISTINCT ?item WHERE { " + string.Join(" UNION ", patterns) + " } LIMIT 2 }";
         }
 
-        private static void Add(List<string> pairs, string property, string id, string pattern)
+        private static void Add(List<string> patterns, string property, string id, string pattern)
         {
             if (id != null && Regex.IsMatch(id, @"\A" + pattern + @"\z"))
-                pairs.Add($"(wdt:{property} '{id}')");
+                patterns.Add($"{{ ?item wdt:{property} '{id}' }}");
         }
 
         private static string ExactDate(string property, string variable) =>
