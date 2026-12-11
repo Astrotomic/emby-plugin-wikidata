@@ -26,9 +26,9 @@ namespace Emby.Wikidata
         private static readonly Regex Qid = new Regex(@"\AQ[1-9][0-9]{0,15}\z");
         private static DateTime nextRequestUtc;
 
-        internal static async Task<WikidataMatch> Find(ItemLookupInfo info, bool person, CancellationToken token)
+        internal static async Task<WikidataMatch> Find(ItemLookupInfo info, bool person, CancellationToken token, IHasProviderIds ids = null)
         {
-            string subject = Subjects(info, person);
+            string subject = Subjects(ids ?? info, person);
             if (subject == null)
                 return null;
 
@@ -75,7 +75,7 @@ namespace Emby.Wikidata
             }
         }
 
-        private static string Subjects(ItemLookupInfo info, bool person)
+        private static string Subjects(IHasProviderIds info, bool person)
         {
             string qid = info.GetProviderId(WikidataExternalId.ProviderKey)?.Trim();
             if (!string.IsNullOrEmpty(qid))
@@ -93,6 +93,7 @@ namespace Emby.Wikidata
                 if (Guid.TryParseExact(info.GetProviderId("MusicBrainzArtist"), "D", out var mbid))
                     patterns.Add($"{{ ?item wdt:P434 '{mbid:D}' }}");
                 Add(patterns, "P2850", info.GetProviderId("AudioDbArtist"), @"[0-9]{1,12}");
+                Add(patterns, "P1953", info.GetProviderId("DiscogsArtist"), @"[0-9]{1,12}");
             }
             if (patterns.Count == 0)
                 return null;
